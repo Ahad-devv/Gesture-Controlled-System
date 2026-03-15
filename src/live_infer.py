@@ -22,7 +22,6 @@ import urllib.error
 
 SLIDESHOW_EVENT_URL = "http://127.0.0.1:8800/event"
 
-# optional: reduce some backend log spam
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 
 # -------------------------
@@ -38,9 +37,9 @@ COOLDOWN_S = 1.0
 
 SHOW_VIDEO = True
 DRAW_LANDMARKS = True
-FLIP_IMAGE = False   # set based on your webcam mirroring
+FLIP_IMAGE = False   
 
-# keep a bit more than one window
+# keeping a bit more than one window
 BUFFER_SECONDS = 1.5
 
 
@@ -63,7 +62,7 @@ def build_live_dataframe(frame_list, timestamps, column_names) -> pd.DataFrame:
     df.index = pd.to_timedelta(df.index, unit="ms")
     df.index.name = "time"
 
-    # required by your pipeline
+
     df["ground_truth"] = "idle_or_other"
     return df
 
@@ -131,7 +130,7 @@ def main():
             rgb.flags.writeable = False
             results = pose.process(rgb)
 
-            # draw preview
+            # preview
             if SHOW_VIDEO:
                 display_img = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
                 if DRAW_LANDMARKS and results.pose_landmarks is not None:
