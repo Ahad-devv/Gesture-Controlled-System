@@ -5,7 +5,7 @@ import numpy as np
 import pandas as pd
 
 
-# Order matters: this is your class index mapping.
+# Order matters: this is class index mapping.
 LABELS = ["idle_or_other", "rotate", "swipe_left", "swipe_right"]
 label_to_idx = {l: i for i, l in enumerate(LABELS)}
 idx_to_label = {i: l for l, i in label_to_idx.items()}
