@@ -13,6 +13,7 @@ from final_project.src.model_mlp import MLP
 def main():
 
     base = Path(__file__).resolve().parents[1]
+    data_root = (base / "data") if (base / "data").exists() else (base.parent / "data")
 
     model_path = base / "models" / "mlp_gesture.npz"
     norm_path = base / "models" / "mlp_norm.npz"
@@ -38,8 +39,8 @@ def main():
     # Video to test
     # -------------------------
     test_video = VideoSpec(
-            str(base / "data" / "anujaya_data" / "anu_swipe_right_3.mp4"),
-            str(base / "data" / "anujaya_data" / "anu_swipe_right_annotation_3.txt"),
+            str(data_root / "anujaya_data" / "anu_swipe_right_3.mp4"),
+            str(data_root / "anujaya_data" / "anu_swipe_right_annotation_3.txt"),
             True,
             "anu",
         )
@@ -102,7 +103,7 @@ def main():
     gesture_counts[0] = 0
 
     if gesture_counts.max() == 0:
-        gesture = "idle_or_other"
+        gesture = "idle"
     else:
         gesture = LABELS[gesture_counts.argmax()]
 

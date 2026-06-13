@@ -4,21 +4,18 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from final_project.src.label_mapping import EXAM_LABELS, to_exam_label
+
 
 # Order matters: this is your class index mapping.
-LABELS = ["idle_or_other", "rotate", "swipe_left", "swipe_right"]
+LABELS = EXAM_LABELS
 label_to_idx = {l: i for i, l in enumerate(LABELS)}
 idx_to_label = {i: l for l, i in label_to_idx.items()}
 
 #already defined in data_loader()
 def normalize_labels(s: pd.Series) -> pd.Series:
-    """Normalize labels: strip, lowercase, spaces->underscores."""
-    return (
-        s.astype(str)
-        .str.strip()
-        .str.lower()
-        .str.replace(" ", "_", regex=False)
-    )
+    """Normalize labels and map aliases to exam labels."""
+    return s.astype(str).map(to_exam_label)
 
 
 def pick_feature_columns(df: pd.DataFrame) -> list[str]:
@@ -40,18 +37,18 @@ def assign_window_label(gt_window: np.ndarray, majority: float = 0.6) -> int:
     """
     Convert a sequence of per-frame labels into one label for the whole window.
     Rule:
-      - if rotate OR swipe_left OR swipe_right covers >= majority of frames -> that label
-      - else -> idle_or_other
-    Any other labels are treated as idle_or_other.
+      - if Rt OR SLt OR SRt covers >= majority of frames -> that label
+      - else -> idle
+    Any other labels are treated as idle.
     """
     gts = pd.Series(gt_window)
     counts = gts.value_counts(normalize=True)
 
-    for gesture in ("rotate", "swipe_left", "swipe_right"):
+    for gesture in ("Rt", "SLt", "SRt"):
         if counts.get(gesture, 0.0) >= majority:
             return label_to_idx[gesture]
 
-    return label_to_idx["idle_or_other"]
+    return label_to_idx["idle"]
 
 
 def make_windows(
@@ -184,7 +181,7 @@ def downsample_idle(
     seed: int = 0,
 ) -> tuple[np.ndarray, np.ndarray]:
     """
-    Reduce idle_or_other samples so the dataset isn't dominated by idle.
+    Reduce idle samples so the dataset isn't dominated by idle.
     Keeps at most max_idle_ratio * (#non-idle) idle samples.
     """
     rng = np.random.default_rng(seed)

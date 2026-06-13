@@ -4,6 +4,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from final_project.src.label_mapping import to_exam_label
+
 
 # -------------------------
 # Utilities
@@ -17,13 +19,7 @@ def normalize_ground_truth(frames: pd.DataFrame) -> pd.DataFrame:
     """
     out = frames.copy()
     if "ground_truth" in out.columns:
-        out["ground_truth"] = (
-            out["ground_truth"]
-            .astype(str)
-            .str.strip()
-            .str.lower()
-            .str.replace(" ", "_", regex=False)
-        )
+        out["ground_truth"] = out["ground_truth"].astype(str).map(to_exam_label)
     return out
 
 

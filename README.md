@@ -28,6 +28,52 @@ The system detects body keypoints using MediaPipe Pose, extracts motion-based fe
 
 The implemented gestures allow the user to navigate slides and manipulate images during a presentation.
 
+## Exam Quick Start
+
+### Environment setup
+
+```bash
+python -m venv .venv
+# Windows PowerShell
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+
+### Mandatory label names
+
+The project uses the exam labels:
+
+- `Rt` (rotate, right arm clockwise)
+- `SLt` (swipe left)
+- `SRt` (swipe right)
+- `idle`
+
+### M3 live slideshow control
+
+1. Start the web server:
+
+```bash
+python slideshow/slideshow_server.py
+```
+
+2. In another terminal, start live control:
+
+```bash
+python slideshow/control_slideshow.py
+```
+
+3. Open [http://127.0.0.1:8800](http://127.0.0.1:8800).
+
+### M6 performance evaluation script
+
+Run from repo root:
+
+```bash
+python performance_evaluation/log_emitted_events_to_csv.py --import-csv-file="D:/A.csv" --export-csv-file="D:/A_events.csv"
+```
+
+This writes an `events` column with one of `Rt`, `SLt`, `SRt`, or `idle`.
+
 ## System Architecture
 ```
 Video Input (Dataset / Webcam)
@@ -175,10 +221,10 @@ Input size corresponds to the feature vector of a window.
 
 Output classes are :
 
-1. swipe_left
-2. swipe_right
-3. rotate
-4. idle_or_other
+1. SLt
+2. SRt
+3. Rt
+4. idle
 
 ## Training
 
@@ -237,14 +283,14 @@ To prevent false triggers the system uses:
 Sample output:
 
 ```
-pred = swipe_right  conf = 0.93
-TRIGGER >>> swipe_right  
+pred = SRt  conf = 0.93
+TRIGGER >>> SRt
 ```
 
 ## Slideshow Control
 
 The slideshow is implemented using Reveal.js.
-Start the server: python final_project/slideshow/slideshow_server.py
+Start the server: python slideshow/slideshow_server.py
 
 Open slideshow in browser: http://127.0.0.1:8800
 
@@ -257,11 +303,11 @@ POST /event
 
 The browser receives the command and executes the corresponding action.
 
-Sample mapping:
+Sample mapping from mandatory events:
 
-- swipe_right → next slide
-- swipe_left → previous slide
-- rotate → rotate image
+- SRt → swipe_right → next slide
+- SLt → swipe_left → previous slide
+- Rt → rotate → rotate image
 
 ## Challenges
 

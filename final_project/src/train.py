@@ -111,96 +111,97 @@ def train_loop(
 
 def main():
     base = Path(__file__).resolve().parents[1]  # .../final_project
-    debug_dir = base / "data" / "debug_frames"
+    data_root = (base / "data") if (base / "data").exists() else (base.parent / "data")
+    debug_dir = data_root / "debug_frames"
     debug_dir.mkdir(exist_ok=True)
 
 
     train_videos = [
         VideoSpec(
-            str(base / "data" / "ahad_data" / "ahad_swipe_right.mp4"),
-            str(base / "data" / "ahad_data" / "ahad_swipe_right_annotation.txt"),
+            str(data_root / "ahad_data" / "ahad_swipe_right.mp4"),
+            str(data_root / "ahad_data" / "ahad_swipe_right_annotation.txt"),
             True,
             "ahad",
         ),
         VideoSpec(
-            str(base / "data" / "ahad_data" / "ahad_swipe_right_2.mp4"),
-            str(base / "data" / "ahad_data" / "ahad_swipe_right_annotation_2.txt"),
+            str(data_root / "ahad_data" / "ahad_swipe_right_2.mp4"),
+            str(data_root / "ahad_data" / "ahad_swipe_right_annotation_2.txt"),
             True,
             "ahad",
         ),
         VideoSpec(
-            str(base / "data" / "shahzaib_data" / "shahzaib_swipe_right.mp4"),
-            str(base / "data" / "shahzaib_data" / "shahzaib_swipe_right_annotation.txt"),
+            str(data_root / "shahzaib_data" / "shahzaib_swipe_right.mp4"),
+            str(data_root / "shahzaib_data" / "shahzaib_swipe_right_annotation.txt"),
             True,
             "shahzaib",
         ),
         VideoSpec(
-            str(base / "data" / "ahad_data" / "ahad_rotate_2.mp4"),
-            str(base / "data" / "ahad_data" / "ahad_rotate_annotation_2.txt"),
+            str(data_root / "ahad_data" / "ahad_rotate_2.mp4"),
+            str(data_root / "ahad_data" / "ahad_rotate_annotation_2.txt"),
             True,
             "ahad",
         ),
         VideoSpec(
-            str(base / "data" / "anujaya_data" / "anu_swipe_right.mp4"),
-            str(base / "data" / "anujaya_data" / "anu_swipe_right_annotation.txt"),
+            str(data_root / "anujaya_data" / "anu_swipe_right.mp4"),
+            str(data_root / "anujaya_data" / "anu_swipe_right_annotation.txt"),
             True,
             "anu",
         ),
 
         VideoSpec(
-            str(base / "data" / "anujaya_data" / "anu_swipe_right_2.mp4"),
-            str(base / "data" / "anujaya_data" / "anu_swipe_right_annotation_2.txt"),
+            str(data_root / "anujaya_data" / "anu_swipe_right_2.mp4"),
+            str(data_root / "anujaya_data" / "anu_swipe_right_annotation_2.txt"),
             True,
             "anu",
         ),
 
         VideoSpec(
-            str(base / "data" / "ahad_data" / "ahad_swipe_left.mp4"),
-            str(base / "data" / "ahad_data" / "ahad_swipe_left_annotation.txt"),
+            str(data_root / "ahad_data" / "ahad_swipe_left.mp4"),
+            str(data_root / "ahad_data" / "ahad_swipe_left_annotation.txt"),
             True,
             "ahad",
         ),
         VideoSpec(
-            str(base / "data" / "shahzaib_data" / "shahzaib_swipe_left_2.mp4"),
-            str(base / "data" / "shahzaib_data" / "shahzaib_swipe_left_annotation_2.txt"),
+            str(data_root / "shahzaib_data" / "shahzaib_swipe_left_2.mp4"),
+            str(data_root / "shahzaib_data" / "shahzaib_swipe_left_annotation_2.txt"),
             True,
             "shahzaib",
         ),
         VideoSpec(
-            str(base / "data" / "shahzaib_data" / "shahzaib_swipe_left.mp4"),
-            str(base / "data" / "shahzaib_data" / "shahzaib_swipe_left_annotation.txt"),
+            str(data_root / "shahzaib_data" / "shahzaib_swipe_left.mp4"),
+            str(data_root / "shahzaib_data" / "shahzaib_swipe_left_annotation.txt"),
             True,
             "shahzaib",
         ),
         VideoSpec(
-            str(base / "data" / "anujaya_data" / "anu_swipe_left.mp4"),
-            str(base / "data" / "anujaya_data" / "anu_swipe_left_annotation.txt"),
+            str(data_root / "anujaya_data" / "anu_swipe_left.mp4"),
+            str(data_root / "anujaya_data" / "anu_swipe_left_annotation.txt"),
             True,
             "anu",
         ),
 
         VideoSpec(
-            str(base / "data" / "shahzaib_data" / "shahzaib_rotate.mp4"),
-            str(base / "data" / "shahzaib_data" / "shahzaib_rotate_annotation.txt"),
+            str(data_root / "shahzaib_data" / "shahzaib_rotate.mp4"),
+            str(data_root / "shahzaib_data" / "shahzaib_rotate_annotation.txt"),
             False,
             "shahzaib",
         ),
         VideoSpec(
-            str(base / "data" / "ahad_data" / "ahad_rotate.mp4"),
-            str(base / "data" / "ahad_data" / "ahad_rotate_annotation.txt"),
+            str(data_root / "ahad_data" / "ahad_rotate.mp4"),
+            str(data_root / "ahad_data" / "ahad_rotate_annotation.txt"),
             False,
             "ahad",
         ),
 
         VideoSpec(
-            str(base / "data" / "anujaya_data" / "anu_rotate.mp4"),
-            str(base / "data" / "anujaya_data" / "anu_rotate_annotation.txt"),
+            str(data_root / "anujaya_data" / "anu_rotate.mp4"),
+            str(data_root / "anujaya_data" / "anu_rotate_annotation.txt"),
             False,
             "anu",
         ),
         VideoSpec(
-            str(base / "data" / "shahzaib_data" / "shahzaib_rotate_2.mp4"),
-            str(base / "data" / "shahzaib_data" / "shahzaib_rotate_annotation_2.txt"),
+            str(data_root / "shahzaib_data" / "shahzaib_rotate_2.mp4"),
+            str(data_root / "shahzaib_data" / "shahzaib_rotate_annotation_2.txt"),
             True,
             "shahzaib",
         ),
@@ -211,28 +212,28 @@ def main():
 
 
         VideoSpec(
-            str(base / "data" / "shahzaib_data" / "shahzaib_swipe_right_2.mp4"),
-            str(base / "data" / "shahzaib_data" / "shahzaib_swipe_right_annotation_2.txt"),
+            str(data_root / "shahzaib_data" / "shahzaib_swipe_right_2.mp4"),
+            str(data_root / "shahzaib_data" / "shahzaib_swipe_right_annotation_2.txt"),
             True,
             "shahzaib",
         ),
         VideoSpec(
-            str(base / "data" / "anujaya_data" / "anu_swipe_right_3.mp4"),
-            str(base / "data" / "anujaya_data" / "anu_swipe_right_annotation_3.txt"),
+            str(data_root / "anujaya_data" / "anu_swipe_right_3.mp4"),
+            str(data_root / "anujaya_data" / "anu_swipe_right_annotation_3.txt"),
             True,
             "anu",
         ),
 
         VideoSpec(
-            str(base / "data" / "ahad_data" / "ahad_swipe_left_2.mp4"),
-            str(base / "data" / "ahad_data" / "ahad_swipe_left_annotation_2.txt"),
+            str(data_root / "ahad_data" / "ahad_swipe_left_2.mp4"),
+            str(data_root / "ahad_data" / "ahad_swipe_left_annotation_2.txt"),
             True,
             "ahad",
         ),
 
         VideoSpec(
-            str(base / "data" / "ahad_data" / "ahad_rotate_2.mp4"),
-            str(base / "data" / "ahad_data" / "ahad_rotate_annotation_2.txt"),
+            str(data_root / "ahad_data" / "ahad_rotate_2.mp4"),
+            str(data_root / "ahad_data" / "ahad_rotate_annotation_2.txt"),
             False,
             "ahad",
         ),

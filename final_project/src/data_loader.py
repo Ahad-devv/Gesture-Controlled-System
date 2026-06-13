@@ -11,22 +11,18 @@ import glob
 import numpy as np
 from dataclasses import dataclass
 
+from final_project.src.label_mapping import to_exam_label
 
 #from final_project.process_videos.helpers.video_to_dataframe import video_to_dataframe
 #from process_videos.helpers.video_to_dataframe import video_to_dataframe
 
 from final_project.process_videos.helpers.video_to_dataframe import video_to_dataframe
 
-MANDATORY = {"rotate", "swipe_left", "swipe_right"}
+MANDATORY = {"Rt", "SLt", "SRt"}
 
 
 def _normalize_labels(s: pd.Series) -> pd.Series:
-    return (
-        s.astype(str)
-        .str.strip()
-        .str.lower()
-        .str.replace(" ", "_", regex=False)
-    )
+    return s.astype(str).map(to_exam_label)
 
 def load_elan_txt(annotation_path: str) -> pd.DataFrame:
     """
@@ -76,10 +72,7 @@ def load_elan_txt(annotation_path: str) -> pd.DataFrame:
     ann["start"] = pd.to_timedelta(ann["start"], unit="s")
     ann["end"]   = pd.to_timedelta(ann["end"], unit="s")
 
-    ann["label"] = (
-        ann["label"].astype(str)
-        .str.strip().str.lower().str.replace(" ", "_", regex=False)
-    )
+    ann["label"] = ann["label"].astype(str).map(to_exam_label)
 
     return ann
 
@@ -105,13 +98,7 @@ def create_and_annotate_dataframe_from_video(
         frames.loc[mask, "ground_truth"] = ann["label"]
 
     # 4) Normalize labels (important for M2 consistency)
-    frames["ground_truth"] = (
-        frames["ground_truth"]
-        .astype(str)
-        .str.strip()
-        .str.lower()
-        .str.replace(" ", "_", regex=False)
-    )
+    frames["ground_truth"] = frames["ground_truth"].astype(str).map(to_exam_label)
 
     return frames
 

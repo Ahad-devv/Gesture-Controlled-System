@@ -8,12 +8,15 @@ from collections import deque
 import cv2
 import numpy as np
 import pandas as pd
-from mediapipe.python.solutions import pose as mp_pose
+# from mediapipe.python.solutions import pose as mp_pose
+import mediapipe as mp
+mp_pose = mp.solutions.pose
 
 from final_project.process_videos.helpers.data_to_csv import CSVDataWriter
 from final_project.src.preprocess import preprocess_pipeline
 from final_project.src.feature_selection import build_compact_features
 from final_project.src.windowing import build_dataset, LABELS
+from final_project.src.label_mapping import to_slideshow_command
 from final_project.src.model_mlp import MLP
 
 import json
@@ -64,7 +67,7 @@ def build_live_dataframe(frame_list, timestamps, column_names) -> pd.DataFrame:
     df.index.name = "time"
 
     # required by your pipeline
-    df["ground_truth"] = "idle_or_other"
+    df["ground_truth"] = "idle"
     return df
 
 
@@ -203,13 +206,13 @@ def main():
                 )
 
                 if (
-                    pred_label != "idle_or_other"
+                    pred_label != "idle"
                     and pred_conf >= CONF_THRESH
                     and stable
                     and (now - last_trigger_time) >= COOLDOWN_S
                 ):
                     print(f"\nTRIGGER >>> {pred_label}\n")
-                    send_slideshow_command(pred_label)
+                    send_slideshow_command(to_slideshow_command(pred_label))
                     last_trigger_time = now
 
             except Exception as e:

@@ -1,7 +1,7 @@
 import cv2
 import mediapipe as mp
-import process_videos.helpers.data_to_csv as dtc
-import time
+import final_project.process_videos.helpers.data_to_csv as dtc
+
 
 # This script uses mediapipe to parse videos to extract coordinates of
 # the user's joints. You find documentation about mediapipe here:
