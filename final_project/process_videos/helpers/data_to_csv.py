@@ -64,15 +64,24 @@ class CSVDataWriter:
         yaml_path = pathlib.Path(path)
         if not yaml_path.is_absolute():
             repo_root = pathlib.Path(__file__).resolve().parents[3]
-            yaml_path = repo_root / path
-
-        if not yaml_path.exists():
+            candidate = repo_root / path
+            if candidate.exists():
+                yaml_path = candidate
+            elif yaml_path.exists():
+                pass
+            else:
+                return DEFAULT_LANDMARKS
+        elif not yaml_path.exists():
             return DEFAULT_LANDMARKS
 
         with yaml_path.open("r", encoding="utf-8") as fh:
             data = yaml.safe_load(fh) or {}
 
-        names = data.get("landmarks", DEFAULT_LANDMARKS)
+        if "landmarks" in data:
+            names = data["landmarks"]
+        else:
+            names = (data.get("face") or []) + (data.get("body") or [])
+
         if not isinstance(names, Iterable):
             return DEFAULT_LANDMARKS
         names = [str(v) for v in names]
@@ -102,42 +111,3 @@ class CSVDataWriter:
 
     def to_csv(self, csv_path: str) -> None:
         self.get_frames().to_csv(csv_path)
-import pandas as pd
-import yaml
-
-
-class CSVDataWriter:
-    def __init__(self, path="process_video/keypoint_mapping.yml"):
-        self.frame_list = []
-        self.timestamps = []
-        self.column_names = self.load_keypoint_mapping_from_file(path)
-
-    def read_data(self, data, timestamp):
-        frame = []
-        if data is None:
-            return None
-        for i in range(33):
-            frame.append(data.landmark[i].x)
-            frame.append(data.landmark[i].y)
-            frame.append(data.landmark[i].z)
-            frame.append(data.landmark[i].visibility)
-        self.frame_list.append(frame)
-        self.timestamps.append(timestamp)
-        return frame
-
-    def to_csv(self, output_path):
-        frames = pd.DataFrame(self.frame_list, columns=self.column_names, index=self.timestamps)
-        frames.index.name = "timestamp"
-        frames.index = frames.index.astype(int)
-        frames.round(5).to_csv(output_path)
-
-    def load_keypoint_mapping_from_file(self, file):
-        with open(file, "r") as yaml_file:
-            mappings = yaml.safe_load(yaml_file)
-            KEYPOINT_NAMES = mappings["face"]
-            KEYPOINT_NAMES += mappings["body"]
-        return ["%s_%s" % (joint_name, jdn) for joint_name in KEYPOINT_NAMES for jdn in
-                ["x", "y", "z", "confidence"]]
-
-    def get_frames(self):
-        return pd.DataFrame(self.frame_list, columns=self.column_names, index=self.timestamps)
