@@ -13,7 +13,7 @@ def build_compact_features(df: pd.DataFrame) -> pd.DataFrame:
     """
     out = pd.DataFrame(index=df.index)
 
-    # keep labels/metadata if present
+    # keeps labels/metadata if present
     for c in ["ground_truth", "person_id", "video_label"]:
         if c in df.columns:
             out[c] = df[c]
@@ -25,14 +25,14 @@ def build_compact_features(df: pd.DataFrame) -> pd.DataFrame:
         "left_shoulder", "right_shoulder",
     ]
 
-    # 1) relative positions (assumes you already recentered around hips)
+    # 1) relative positions - assuming already recentered around hips
     for j in joints:
         for a in ["x", "y", "z"]:
             col = f"{j}_{a}"
             if col in df.columns:
                 out[col] = df[col]
 
-    # 2) wrist velocities (you already add *_vel; if not, compute)
+    # 2) wrist velocities 
     for j in ["left_wrist", "right_wrist"]:
         for a in ["x", "y", "z"]:
             vcol = f"{j}_{a}_vel"
@@ -67,7 +67,7 @@ def build_compact_features(df: pd.DataFrame) -> pd.DataFrame:
         out["left_horiz_ratio"] = np.abs(out["left_wrist_x_vel"]) / (np.abs(out["left_wrist_y_vel"]) + eps)
 
     # 5) rotation proxy: acceleration magnitude (curved motion => changing velocity)
-    # compute for right wrist only (rotation gesture uses right arm in your spec)
+    # compute for right wrist only 
     if "right_wrist_x_vel" in out.columns and "right_wrist_y_vel" in out.columns and "right_wrist_z_vel" in out.columns:
         t = out.index.to_series().dt.total_seconds()
         dt = t.diff().replace(0, np.nan)
@@ -77,7 +77,7 @@ def build_compact_features(df: pd.DataFrame) -> pd.DataFrame:
         az = (out["right_wrist_z_vel"].diff() / dt).fillna(0.0)
         out["right_wrist_acc"] = _vec_norm(ax, ay, az)
 
-    # fill any remaining NaNs from diff/dt
+
     num_cols = out.select_dtypes(include=[np.number]).columns
     out[num_cols] = out[num_cols].replace([np.inf, -np.inf], np.nan).fillna(0.0)
 

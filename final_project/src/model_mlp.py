@@ -26,12 +26,11 @@ def one_hot(y: np.ndarray, n_classes: int) -> np.ndarray:
 class MLP:
     """
     2-layer MLP: input -> ReLU(hidden) -> softmax(output)
-    Pure NumPy, real backprop.
     """
 
     def __init__(self, in_dim: int, hidden_dim: int, out_dim: int, seed: int = 0):
         rng = np.random.default_rng(seed)
-        # He initialization
+        
         self.W1 = rng.normal(0.0, np.sqrt(2.0 / in_dim), size=(in_dim, hidden_dim))
         self.b1 = np.zeros((1, hidden_dim), dtype=np.float64)
         self.W2 = rng.normal(0.0, np.sqrt(2.0 / hidden_dim), size=(hidden_dim, out_dim))
