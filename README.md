@@ -39,6 +39,8 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
+This installs the **mlfw** framework (O1) from the sibling repo `../ml_framework` via pip. After pushing the framework to GitLab, update `requirements.txt` with the `git+https://...` URL.
+
 ### Mandatory label names
 
 The project uses the exam labels:
