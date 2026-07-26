@@ -1,3 +1,9 @@
+"""
+FastAPI server for M3 slideshow.
+
+Serves Reveal.js page, accepts POST /event, broadcasts commands over WebSocket.
+Run: python slideshow/slideshow_server.py
+"""
 import pathlib
 from typing import List
 

@@ -1,349 +1,235 @@
-# Final_Submission_Team_36
+# Team 36 — Gesture-Controlled Slideshow
 
+Real-time gesture recognition with **MediaPipe Pose** + a NumPy MLP from our custom framework [`mlfw`](https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework), used to control a Reveal.js slideshow.
 
+| Repo | Role |
+|------|------|
+| **This repo** (`final_submission_team_36`) | Camera, MediaPipe, features, training, live demo, M6 evaluation |
+| **[`mlfw`](https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework)** | NumPy MLP, optimizers, PCA, metrics, training plots (O1–O3) |
 
-# Gesture-Controlled Slideshow using Pose Estimation
+---
 
-## Table of Contents
+## Exam quick start
 
-- Overview
-- System Architecture
-- Project Structure
-- Dataset
-- Data Processing Pipeline
-- Model Architecture
-- Training
-- Inference
-- Live Gesture Recognition
-- Slideshow Integration
-- Running the Complete System
-- Technologies Used
-- Challenges
-- Future Improvements
+### 1) Environment (M4)
 
-## Overview
-This project implements a real-time gesture recognition system that allows a user to control a slideshow presentation using hand and body gestures captured by a webcam.
-
-The system detects body keypoints using MediaPipe Pose, extracts motion-based features from the keypoints, and uses a machine learning model (MLP) to classify gestures. The predicted gestures are then used to control a Reveal.js slideshow in real time.
-
-The implemented gestures allow the user to navigate slides and manipulate images during a presentation.
-
-## Exam Quick Start
-
-### Environment setup
+From the **repository root**:
 
 ```bash
 python -m venv .venv
+```
+
+Activate:
+
+```bash
 # Windows PowerShell
 .venv\Scripts\Activate.ps1
+
+# Windows CMD
+.venv\Scripts\activate.bat
+
+# Linux / macOS
+source .venv/bin/activate
+```
+
+Install dependencies (pulls `mlfw` from GitLab):
+
+```bash
 pip install -r requirements.txt
 ```
 
-This installs the **mlfw** framework (O1) from the sibling repo `../ml_framework` via pip. After pushing the framework to GitLab, update `requirements.txt` with the `git+https://...` URL.
+### 2) Live slideshow control (M3)
 
-### Mandatory label names
-
-The project uses the exam labels:
-
-- `Rt` (rotate, right arm clockwise)
-- `SLt` (swipe left)
-- `SRt` (swipe right)
-- `idle`
-
-### M3 live slideshow control
-
-1. Start the web server:
+**Terminal A** — web server:
 
 ```bash
 python slideshow/slideshow_server.py
 ```
 
-2. In another terminal, start live control:
+Open [http://127.0.0.1:8800](http://127.0.0.1:8800).
+
+**Terminal B** — camera + gestures:
 
 ```bash
 python slideshow/control_slideshow.py
 ```
 
-3. Open [http://127.0.0.1:8800](http://127.0.0.1:8800).
+Keep the browser and the camera window open during the demo.
 
-### M6 performance evaluation script
+#### Gestures
 
-Run from repo root:
+| Label | Meaning | Slideshow action |
+|-------|---------|------------------|
+| `Rt` | right arm, clockwise rotate | rotate image |
+| `SLt` | swipe left | previous slide |
+| `SRt` | swipe right | next slide |
+| `idle` | no gesture | nothing |
+| `pin` | thumb + index together | zoom out |
+
+**M2 mandatory names:** `Rt`, `SLt`, `SRt`, `idle`  
+**M6 events / scoring:** `Rt`, `SLt`, `SRt`, `pin`, `idle` (other optionals → idle).
+
+### 3) Performance evaluation (M6 / M6.1)
+
+Run from the **repository root**:
 
 ```bash
-python performance_evaluation/log_emitted_events_to_csv.py --import-csv-file="D:/A.csv" --export-csv-file="D:/A_events.csv"
+python performance_evaluation/log_emitted_events_to_csv.py \
+  --import-csv-file="D:/A.csv" \
+  --export-csv-file="D:/A_events.csv"
 ```
 
-This writes an `events` column with one of `Rt`, `SLt`, `SRt`, or `idle`.
+- Causal (past + current frames only)
+- Loads `final_project/models/mlp_m6_*.npz`
+- Writes an `events` column with `Rt`, `SLt`, `SRt`, `pin`, or `idle`
+- Postprocess: conf ≥ 0.45, stable = 3, cooldown ≈ 1.23 s (`data/m6_eval/best_thresholds.txt`)
 
-## System Architecture
-```
-Video Input (Dataset / Webcam)
+Score:
 
-        │
-        ▼
-Pose Estimation (MediaPipe)
-
-        │
-        ▼
-Keypoint Extraction
-
-        │
-        ▼
-Feature Engineering
-
-        │
-        ▼
-Sliding Window Generation
-
-        │
-        ▼
-MLP Gesture Classification Model
-
-        │
-        ▼
-Live Gesture Prediction
-
-        │
-        ▼
-Slideshow Control (Reveal.js)
+```bash
+python performance_evaluation/calculator.py \
+  --predicted_events_csv="D:/A_events.csv" \
+  --ground_truth_csv="D:/A.csv"
 ```
 
-## Project Structure
+---
+
+## Project layout
 
 ```
-MLProject/
-│
+final_submission_team_36/
+├── requirements.txt
+├── README.md
+├── Teaser_video_Team36.mp4                # M5
+├── Team36_Gesture_Project_Presentation.pptx  # M7
 ├── final_project/
-│   ├── src/
-│   │   ├── data_loader.py
-│   │   ├── preprocess.py
-│   │   ├── windowing.py
-│   │   ├── model_mlp.py
-│   │   ├── train.py
-│   │   ├── infer.py
-│   │   └── live_infer.py
-│   │
-│   ├── slideshow/
-│   │   ├── slideshow_server.py
-│   │   ├── control_slideshow_example.py
-│   │   └── static/
-│   │       ├── index.html
-│   │       ├── slides.csv
-│   │       ├── images/
-│   │       └── js/
-│   │
-│   ├── data/
-│   │   ├── raw_videos/
-│   │   ├── annotations/
-│   │   └── processed/
-│   │
+│   ├── src/                               # train / live / preprocess / features
+│   ├── process_videos/                    # MediaPipe helpers
 │   └── models/
-│
-└── README.md
-```
-## Datase
-
-Dataset consist of videos and respective annotations for three gestures:
-1. swipe left
-2. swipe right
-3. rotate
-
-The annotation files are used to create the frame-level ground truth labels.
-
-## Data Preprocessing
-
-The video data is processed in several steps.
-
-### 1. Pose Keypoint Extraction
-
-Each video frame is processed with MediaPipe Pose, extracting coordinates for body joints such as:
-
-- nose
-- shoulders
-- elbows
-- wrists
-
-These keypoints form the base features.
-
-### 2. Feature Engineering / Selection
-
-From the keypoints we derive motion-based features:
-
-This include:
-
-- wrist velocity
-
-- wrist displacement
-
-- relative joint distances
-
-- temporal movement patterns
-
-These features help distinguish gestures based on movement dynamics rather than static pose.
-
-### 3. Sliding Window Generation
-
-Gesture recognition is performed using temporal windows.
-
-Parameters used:
-
-- Window size: 1.0 seconds
-- Hop size: 0.2 seconds
-- FPS: 30
-
-Each window becomes one training sample.
-The label of the window is determined using a majority threshold:
-
-majority = 0.6
-, Meaning at least 60% of frames in the window must contain the gesture label.
-
-## Model Architecture
-
-A Multi-Layer Perceptron (MLP) is used for classification.
-
-structure:
-
-```
-Input Layer
-↓
-Fully Connected Layer
-↓
-ReLU
-↓
-Dropout
-↓
-Fully Connected Layer
-↓
-Softmax 
-
+│       ├── mlp_m6_gesture.npz             # trained MLP (M3 + M6)
+│       ├── mlp_m6_norm.npz                # mean/std + PCA
+│       └── training_runs/                 # curves + confusion matrices (O1.1)
+├── slideshow/                             # FastAPI server + Reveal.js UI
+├── performance_evaluation/                # M6 scripts + calculator
+├── scripts/                               # optional tuning helpers
+└── data/
+    ├── {person}_data/                     # videos + ELAN annotations
+    ├── debug_frames/                      # cached feature CSVs
+    └── m6_eval/best_thresholds.txt
 ```
 
-Input size corresponds to the feature vector of a window.
+---
 
-Output classes are :
-
-1. SLt
-2. SRt
-3. Rt
-4. idle
-
-## Training
-
-Training is performed using: python -m final_project.src.train
-
-Training pipeline:
-
-1. Load processed video features
-
-2. Generate sliding windows
-
-3. Split dataset into:
-  - Train set
-- Validation set
-
-4. Train MLP classifier
-
-5. Save trained model inside models
-
-## Offline Inference
-
-To evaluate the gesture prediction on a test video: python -m final_project.src.infer
-
-Input:
-video file
-annotation file (optional for evaluation)
-
-The system outputs predicted gestures over time.
-
-## Live Gesture Recognition
-
-Real-time gesture detection using webcam: python -m final_project.src.live_infer
-
-Pipeline:
-```
-Webcam frame
-↓
-MediaPipe Pose
-↓
-Feature extraction
-↓
-Sliding window buffer
-↓
-MLP prediction
-↓
-Gesture trigger
-```
-To prevent false triggers the system uses:
-
-- confidence threshold
-
-- prediction smoothing
-
-- cooldown period
-
-Sample output:
+## System pipeline
 
 ```
-pred = SRt  conf = 0.93
-TRIGGER >>> SRt
+Webcam / CSV frames
+        │
+        ▼
+MediaPipe Pose landmarks
+        │
+        ▼
+Preprocess (resample, smooth, recenter, velocity)
+        │
+        ▼
+Compact features
+        │
+        ▼
+Sliding window → PCA + MLP (mlfw)
+        │
+        ▼
+Postprocess (confidence + stable count + cooldown)
+        │
+        ▼
+One event → slideshow  /  events CSV (M6)
 ```
 
-## Slideshow Control
+---
 
-The slideshow is implemented using Reveal.js.
-Start the server: python slideshow/slideshow_server.py
+## Training (optional — models are already saved)
 
-Open slideshow in browser: http://127.0.0.1:8800
+One model for **M3 live** and **M6 scoring** (classes: `idle`, `Rt`, `SLt`, `SRt`, `pin`):
 
-Gesture predictions are sent as HTTP events:
+```bash
+python -m final_project.src.train --reuse-debug-csv --model-prefix mlp_m6 \
+  --optimizer adam --pca-components 128 --epochs 50 --balance downsample_only \
+  --run-dir final_project/models/training_runs/m6_pin_v2
+```
 
-POST /event
-{
-  "command": "swipe_right"
-}
+Useful flags:
 
-The browser receives the command and executes the corresponding action.
+| Flag | Purpose |
+|------|---------|
+| `--optimizer {gd,momentum,adam}` | Optimizers (O3) |
+| `--pca-components N` | PCA (O2); `0` disables |
+| `--reuse-debug-csv` | Skip MediaPipe re-extraction |
+| `--hidden-dim`, `--lr`, `--l2` | Network / regularisation |
 
-Sample mapping from mandatory events:
+Outputs:
 
-- SRt → swipe_right → next slide
-- SLt → swipe_left → previous slide
-- Rt → rotate → rotate image
+- `final_project/models/mlp_m6_gesture.npz` + `mlp_m6_norm.npz`
+- Training curves / confusion matrices under `final_project/models/training_runs/`
 
-## Challenges
+Offline sanity check:
 
-Several challenges were encountered during development:
+```bash
+python -m final_project.src.infer
+```
 
-1. Real-time prediction stability
+---
 
-Gesture predictions can fluctuate frame-to-frame.
-To address this we implemented:
+## ML framework (`mlfw`) — O1 / O1.1 / O2 / O3
 
-- temporal smoothing
-- prediction buffering
+There is **no copy** of the framework source in this repository. It is installed via `requirements.txt` from:
 
-- trigger cooldown
+```
+git+https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework.git
+```
 
-2. Dataset variability
+| Exam task | What we use | Where |
+|-----------|-------------|--------|
+| **M1** | NumPy MLP + preprocess + debounce | `mlfw.model.MLPAdapter`, `train.py`, `live_infer.py` |
+| **O1** | Custom ML framework | `mlfw` package |
+| **O1.1** | Metrics + plots | `mlfw.metrics`, `mlfw.visualization` |
+| **O2** | PCA | `mlfw.pca.PCA` (128 components) |
+| **O3** | Multiple optimizers | Adam / Momentum / GradientDescent |
 
-Different users perform gestures differently.
-Adding multiple videos per class improved robustness.
+| Import | Purpose |
+|--------|---------|
+| `mlfw.model.MLPAdapter` | 2-layer MLP classifier |
+| `mlfw.pca.PCA` | Dimensionality reduction (e.g. 1632 → 128) |
+| `mlfw.optimizers.*` | Weight updates |
+| `mlfw.metrics` | Accuracy, F1, confusion matrix |
+| `mlfw.visualization` | Loss / accuracy / F1 curves |
 
-## Possible Improvements
+Both model files are required at inference:
 
-Future improvements could include:
+| File | Contents |
+|------|----------|
+| `mlp_m6_gesture.npz` | MLP weights |
+| `mlp_m6_norm.npz` | Feature columns, mean/std, PCA matrices |
 
-1. more gesture classes
+See the [framework README](https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework) for API details and demos.
 
-2. transformer-based temporal models
+---
 
-3. improved feature engineering
+## Exam task map
 
-4. larger dataset
+| ID | Status | Implementation |
+|----|--------|----------------|
+| **M1** | Done | NumPy MLP (`mlfw`) + preprocess + postprocess (1 event / gesture) |
+| **M2** | Done | `Rt` / `SLt` / `SRt` / `idle` with one network |
+| **M3** | Done | `slideshow/control_slideshow.py` + live webcam |
+| **M4** | Done | `requirements.txt` + this README |
+| **M5** | Teaser video | `Teaser_video_Team36.mp4` (also in orga repo) |
+| **M6** | Done | `performance_evaluation/log_emitted_events_to_csv.py` |
+| **M7** | Presentation | `Team36_Gesture_Project_Presentation.pptx` |
+| **O1–O3** | Done | Separate `mlfw` GitLab repository |
 
-5. mobile deployment
+---
 
+## Notes
 
-
-
+- Run all commands from the **repository root**.
+- Software whitelist: NumPy, pandas, matplotlib, MediaPipe, OpenCV (camera/image I/O only), Jupyter, PyYAML. All ML goes through **`mlfw`** (no sklearn / TensorFlow / PyTorch / scipy).
+- Live tip for **Rt**: large right-arm clockwise circle.

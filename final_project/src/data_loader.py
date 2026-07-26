@@ -1,61 +1,44 @@
+"""
+Load training videos and ELAN annotations.
+
+Finds mp4 + *_annotation.txt pairs under data/, splits train vs validation
+(DEFAULT_VAL_STEMS), runs MediaPipe extraction, and attaches per-frame labels.
+Used by train.py and scripts/tune_m6_postprocess.py.
+"""
 from __future__ import annotations
-import cv2
-import mediapipe as mp
-import pandas as pd
-import matplotlib.pyplot as plt
-from IPython.display import Video
 
-
-import os
 import glob
-import numpy as np
+import os
 from dataclasses import dataclass
+from pathlib import Path
+
+import pandas as pd
 
 from final_project.src.label_mapping import to_exam_label
-
-#from final_project.process_videos.helpers.video_to_dataframe import video_to_dataframe
-#from process_videos.helpers.video_to_dataframe import video_to_dataframe
-
 from final_project.process_videos.helpers.video_to_dataframe import video_to_dataframe
 
-MANDATORY = {"Rt", "SLt", "SRt"}
-
-
-def _normalize_labels(s: pd.Series) -> pd.Series:
-    return s.astype(str).map(to_exam_label)
 
 def load_elan_txt(annotation_path: str) -> pd.DataFrame:
     """
-    Tries to auto-detect which columns contain:
-      - start time in seconds
-      - end time in seconds
-      - label string
-    Returns columns: start, end, label (normalized).
+    Auto-detect start/end (seconds) and label columns from an ELAN export.
+    Returns columns: start, end, label (normalized to exam labels).
     """
     raw = pd.read_csv(annotation_path, sep="\t", header=None, dtype=str)
 
-    # Helper: find columns that look numeric seconds
-    def _is_seconds_col(col: pd.Series) -> bool:
+    def looks_like_seconds(col: pd.Series) -> bool:
         x = pd.to_numeric(col, errors="coerce")
-        # must have enough numeric values and be non-negative
         return x.notna().mean() > 0.8 and (x.dropna() >= 0).all()
 
-    # Candidate numeric columns
-    numeric_cols = [i for i in raw.columns if _is_seconds_col(raw[i])]
-
+    numeric_cols = [i for i in raw.columns if looks_like_seconds(raw[i])]
     if len(numeric_cols) < 2:
         raise ValueError(f"Cannot find start/end second columns in {annotation_path}")
 
-    # pick first two numeric columns as start/end
     start_col, end_col = numeric_cols[0], numeric_cols[1]
 
-    # label column: pick the rightmost column that has non-numeric text
     label_col = None
     for i in reversed(raw.columns):
-        # ignore numeric cols
         if i in (start_col, end_col):
             continue
-        # must contain some non-empty strings
         if raw[i].fillna("").str.strip().ne("").any():
             label_col = i
             break
@@ -65,15 +48,13 @@ def load_elan_txt(annotation_path: str) -> pd.DataFrame:
 
     ann = pd.DataFrame({
         "start": pd.to_numeric(raw[start_col], errors="coerce"),
-        "end":   pd.to_numeric(raw[end_col], errors="coerce"),
+        "end": pd.to_numeric(raw[end_col], errors="coerce"),
         "label": raw[label_col],
     }).dropna(subset=["start", "end"])
 
     ann["start"] = pd.to_timedelta(ann["start"], unit="s")
-    ann["end"]   = pd.to_timedelta(ann["end"], unit="s")
-
+    ann["end"] = pd.to_timedelta(ann["end"], unit="s")
     ann["label"] = ann["label"].astype(str).map(to_exam_label)
-
     return ann
 
 
@@ -82,45 +63,27 @@ def create_and_annotate_dataframe_from_video(
     annotation_path: str,
     flip_image: bool = True,
 ):
-    # 1) Extract frames
+    """MediaPipe landmarks per frame + ground_truth from ELAN intervals."""
     frames = video_to_dataframe(video_path, flip_image=flip_image)
     frames.index = pd.to_timedelta(frames.index, unit="ms")
     frames.index.name = "time"
 
-    # 2) Load ELAN (auto-detect columns)
     annotations = load_elan_txt(annotation_path)
 
-    # 3) Assign ground truth
     frames["ground_truth"] = "idle"
-
     for _, ann in annotations.iterrows():
         mask = (frames.index >= ann["start"]) & (frames.index <= ann["end"])
         frames.loc[mask, "ground_truth"] = ann["label"]
 
-    # 4) Normalize labels (important for M2 consistency)
     frames["ground_truth"] = frames["ground_truth"].astype(str).map(to_exam_label)
-
     return frames
 
-def estimate_fps(frames: pd.DataFrame) -> float:
-    if not isinstance(frames.index, pd.TimedeltaIndex) or len(frames) < 3:
-        return np.nan
-    dt = frames.index.to_series().diff().dropna().dt.total_seconds()
-    med = dt.median()
-    if med == 0 or pd.isna(med):
-        return np.nan
-    return 1.0 / med
-
-def top_changing_features(df: pd.DataFrame, k=12):
-    num = df.select_dtypes(include=[np.number])
-    score = num.diff().abs().mean().sort_values(ascending=False)
-    return score.head(k)
 
 def infer_video_label(frames: pd.DataFrame) -> str:
     """Dominant non-idle label; otherwise 'unknown'."""
     if "ground_truth" not in frames.columns or len(frames) == 0:
         return "unknown"
-    gt = _normalize_labels(frames["ground_truth"])
+    gt = frames["ground_truth"].astype(str).map(to_exam_label)
     non_idle = gt[gt != "idle"]
     if len(non_idle) == 0:
         return "unknown"
@@ -128,19 +91,14 @@ def infer_video_label(frames: pd.DataFrame) -> str:
 
 
 def load_frames_csv(csv_path: str) -> pd.DataFrame:
-    """
-    Fast path: load frames from CSV saved earlier.
-    Assumes CSV index is milliseconds (int-like).
-    """
+    """Load frames CSV (index in milliseconds) and normalize ground_truth labels."""
     df = pd.read_csv(csv_path, index_col=0)
-    # convert ms index -> TimedeltaIndex
     df.index = pd.to_timedelta(df.index.astype(float), unit="ms")
     df.index.name = "time"
-
     if "ground_truth" in df.columns:
-        df["ground_truth"] = _normalize_labels(df["ground_truth"])
-
+        df["ground_truth"] = df["ground_truth"].astype(str).map(to_exam_label)
     return df
+
 
 @dataclass
 class VideoSpec:
@@ -149,11 +107,103 @@ class VideoSpec:
     flip_image: bool
     person_id: str
 
+
+# Validation hold-out stems (fixed split across persons).
+MANDATORY_VAL_STEMS = frozenset({
+    "shahzaib_rotate_2",       # Rt
+    "ahad_swipe_left_2",       # SLt
+    "shahzaib_swipe_right_2",  # SRt
+    "anu_swipe_right_3",       # SRt
+})
+
+PINCH_VAL_STEMS = frozenset({
+    "shahzaib_pinch",  # pin
+})
+
+DEFAULT_VAL_STEMS = MANDATORY_VAL_STEMS | PINCH_VAL_STEMS
+
+# Some rotate recordings were captured without horizontal flip.
+NO_FLIP_STEMS = frozenset({
+    "ahad_rotate",
+    "shahzaib_rotate",
+    "anu_rotate",
+})
+
+
+def annotation_to_video_path(annotation_path: Path) -> Path:
+    stem = annotation_path.name
+    if stem.endswith("_annotation.txt"):
+        video_name = stem[: -len("_annotation.txt")] + ".mp4"
+    elif "_annotation" in stem:
+        video_name = stem.replace("_annotation", "")
+        if not video_name.endswith(".mp4"):
+            video_name = video_name.replace(".txt", "") + ".mp4"
+    else:
+        video_name = stem.replace(".txt", ".mp4")
+    return annotation_path.with_name(video_name)
+
+
+def discover_video_specs(
+    data_root: str | os.PathLike,
+    person_folders: list[str] | None = None,
+    val_stems: frozenset[str] | None = None,
+    split: str = "all",
+    flip_all: bool | None = True,
+) -> list[VideoSpec]:
+    """
+    Discover (video, annotation) pairs from ELAN txt files under data_root.
+
+    split: 'all' | 'train' | 'val'
+    """
+    data_root = Path(data_root)
+    if person_folders is None:
+        person_folders = ["ahad_data", "shahzaib_data", "anujaya_data"]
+    if val_stems is None:
+        val_stems = DEFAULT_VAL_STEMS
+
+    specs: list[VideoSpec] = []
+    for folder in person_folders:
+        person_dir = data_root / folder
+        if not person_dir.is_dir():
+            continue
+        person_id = folder.replace("_data", "")
+        for ann_path in sorted(person_dir.glob("*_annotation*.txt")):
+            if ".ipynb_checkpoints" in str(ann_path):
+                continue
+            stem = ann_path.stem
+            if stem.endswith("_annotation"):
+                video_stem = stem[: -len("_annotation")]
+            else:
+                video_stem = stem.replace("_annotation", "")
+
+            if split == "train" and video_stem in val_stems:
+                continue
+            if split == "val" and video_stem not in val_stems:
+                continue
+
+            video_path = annotation_to_video_path(ann_path)
+            if not video_path.exists():
+                print(f"[warn] missing video for {ann_path.name} -> expected {video_path.name}")
+                continue
+
+            if flip_all is None:
+                flip_image = video_stem not in NO_FLIP_STEMS
+            else:
+                flip_image = bool(flip_all)
+
+            specs.append(
+                VideoSpec(
+                    str(video_path),
+                    str(ann_path),
+                    flip_image,
+                    person_id,
+                )
+            )
+    return specs
+
+
 def load_dataset_from_videos(video_specs: list[VideoSpec]) -> list[pd.DataFrame]:
-    """
-    Builds list_of_frames from (video, annotation, flip, person_id) specs.
-    ELAN format is auto-detected inside load_elan_txt().
-    """
+    """Build annotated frame dataframes from video specs."""
     out = []
     for spec in video_specs:
         df = create_and_annotate_dataframe_from_video(
@@ -167,10 +217,11 @@ def load_dataset_from_videos(video_specs: list[VideoSpec]) -> list[pd.DataFrame]
     return out
 
 
-def load_dataset_from_csv_folder(csv_folder: str, pattern: str = "*_frames_with_ground_truth.csv") -> list[pd.DataFrame]:
-    """
-    Loads all annotated frames CSVs from a folder.
-    """
+def load_dataset_from_csv_folder(
+    csv_folder: str,
+    pattern: str = "*_frames_with_ground_truth.csv",
+) -> list[pd.DataFrame]:
+    """Load all annotated frames CSVs from a folder."""
     paths = sorted(glob.glob(os.path.join(csv_folder, pattern)))
     if not paths:
         raise FileNotFoundError(f"No CSVs found in {csv_folder} with pattern {pattern}")
@@ -178,13 +229,8 @@ def load_dataset_from_csv_folder(csv_folder: str, pattern: str = "*_frames_with_
     out = []
     for p in paths:
         df = load_frames_csv(p)
-        # optional: infer metadata from filename if you want
         df["video_label"] = infer_video_label(df)
-
-        # crude person_id inference: prefix before first underscore
         base = os.path.basename(p)
-        person_guess = base.split("_")[0] if "_" in base else "unknown"
-        df["person_id"] = person_guess
-
+        df["person_id"] = base.split("_")[0] if "_" in base else "unknown"
         out.append(df)
     return out

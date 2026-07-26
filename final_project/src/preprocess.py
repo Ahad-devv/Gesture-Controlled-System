@@ -1,3 +1,9 @@
+"""
+Time-series cleaning for pose landmark data.
+
+Resample to fixed FPS, mask low-confidence joints, smooth, recenter on hips,
+add velocity, optionally trim idle gaps. Used before feature_selection.
+"""
 # src/preprocess.py
 from __future__ import annotations
 
@@ -7,73 +13,28 @@ import pandas as pd
 from final_project.src.label_mapping import to_exam_label
 
 
-# -------------------------
-# Utilities
-# -------------------------
-def normalize_ground_truth(frames: pd.DataFrame) -> pd.DataFrame:
+def resample_data(frames: pd.DataFrame, target_fps: int = 30) -> pd.DataFrame:
     """
-    Normalize ground_truth labels:
-    - strip whitespace
-    - lowercase
-    - replace spaces with underscores
+    Resample to a fixed FPS using mean aggregation for numeric features,
+    and forward-fill for categorical columns like ground_truth.
+    Requires TimedeltaIndex.
     """
-    out = frames.copy()
-    if "ground_truth" in out.columns:
-        out["ground_truth"] = out["ground_truth"].astype(str).map(to_exam_label)
-    return out
-
-
-def ensure_timedelta_index(frames: pd.DataFrame) -> None:
     if not isinstance(frames.index, pd.TimedeltaIndex):
         raise TypeError(
             "frames.index must be a pandas TimedeltaIndex. "
             "Convert with: frames.index = pd.to_timedelta(frames.index, unit='ms')"
         )
 
-
-def numeric_feature_columns(frames: pd.DataFrame) -> list[str]:
-    """
-    Numeric columns only (pose features), excluding metadata/labels.
-    """
-    drop = {"ground_truth", "person_id", "video_label"}
-    cols = []
-    for c in frames.columns:
-        if c in drop:
-            continue
-        if np.issubdtype(frames[c].dtype, np.number):
-            cols.append(c)
-    return cols
-
-
-# -------------------------
-# Preprocessing steps
-# -------------------------
-def resample_data(frames: pd.DataFrame, target_fps: int = 30) -> pd.DataFrame:
-    """
-    Resample to a fixed FPS using mean aggregation for numeric features,
-    and forward-fill for categorical columns like ground_truth.
-
-    Requires TimedeltaIndex.
-    """
-    ensure_timedelta_index(frames)
-
     step_ms = int(round(1000 / target_fps))
     rule = f"{step_ms}ms"
-
     out = frames.copy()
 
-    # numeric -> mean
     num_cols = out.select_dtypes(include=[np.number]).columns
-    numeric = out[num_cols].resample(rule).mean()
+    result = out[num_cols].resample(rule).mean()
 
-    # rebuild output with numeric first
-    result = numeric
-
-    # ground_truth -> ffill
     if "ground_truth" in out.columns:
         result["ground_truth"] = out["ground_truth"].resample(rule).ffill()
 
-    # keep metadata as constant columns if present
     for meta in ["person_id", "video_label"]:
         if meta in out.columns:
             result[meta] = out[meta].iloc[0]
@@ -86,10 +47,14 @@ def mask_low_confidence(frames: pd.DataFrame, threshold: float = 0.6) -> pd.Data
     For each joint, if confidence < threshold, set x/y/z to NaN.
     Then interpolate in time and fill edges.
     """
-    ensure_timedelta_index(frames)
+    if not isinstance(frames.index, pd.TimedeltaIndex):
+        raise TypeError("frames.index must be a pandas TimedeltaIndex.")
 
     out = frames.copy()
-    conf_cols = [c for c in out.columns if c.endswith("_confidence") and np.issubdtype(out[c].dtype, np.number)]
+    conf_cols = [
+        c for c in out.columns
+        if c.endswith("_confidence") and np.issubdtype(out[c].dtype, np.number)
+    ]
 
     for conf in conf_cols:
         base = conf.replace("_confidence", "")
@@ -105,10 +70,9 @@ def mask_low_confidence(frames: pd.DataFrame, threshold: float = 0.6) -> pd.Data
 
 
 def smooth(frames: pd.DataFrame, window: int = 7) -> pd.DataFrame:
-    """
-    Rolling median smoothing for numeric columns to reduce jitter.
-    """
-    ensure_timedelta_index(frames)
+    """Rolling median smoothing for numeric columns to reduce jitter."""
+    if not isinstance(frames.index, pd.TimedeltaIndex):
+        raise TypeError("frames.index must be a pandas TimedeltaIndex.")
 
     out = frames.copy()
     num_cols = out.select_dtypes(include=[np.number]).columns
@@ -117,10 +81,7 @@ def smooth(frames: pd.DataFrame, window: int = 7) -> pd.DataFrame:
 
 
 def recenter(frames: pd.DataFrame, left: str = "left_hip", right: str = "right_hip") -> pd.DataFrame:
-    """
-    Make coordinates relative by subtracting the mid-hip center for each axis.
-    This helps remove camera position differences.
-    """
+    """Subtract mid-hip center so coordinates are relative to the body."""
     out = frames.copy()
 
     for axis in ("x", "y", "z"):
@@ -129,27 +90,32 @@ def recenter(frames: pd.DataFrame, left: str = "left_hip", right: str = "right_h
             continue
 
         center = (out[l] + out[r]) / 2.0
-
         axis_cols = [
             c for c in out.columns
-            if c.endswith(f"_{axis}") and not c.endswith("_confidence") and np.issubdtype(out[c].dtype, np.number)
+            if c.endswith(f"_{axis}")
+            and not c.endswith("_confidence")
+            and np.issubdtype(out[c].dtype, np.number)
         ]
         out[axis_cols] = out[axis_cols].sub(center, axis=0)
 
     return out
 
 
-def add_velocity(frames: pd.DataFrame, joints: tuple[str, ...] = ("left_wrist", "right_wrist")) -> pd.DataFrame:
-    """
-    Add per-axis velocity features for selected joints: d(position)/dt.
-    """
-    ensure_timedelta_index(frames)
+def add_velocity(
+    frames: pd.DataFrame,
+    joints: tuple[str, ...] = (
+        "left_wrist", "right_wrist",
+        "left_index", "right_index",
+        "left_thumb", "right_thumb",
+    ),
+) -> pd.DataFrame:
+    """Add per-axis velocity features: d(position)/dt."""
+    if not isinstance(frames.index, pd.TimedeltaIndex):
+        raise TypeError("frames.index must be a pandas TimedeltaIndex.")
 
     out = frames.copy()
-
     t = out.index.to_series().dt.total_seconds()
-    dt = t.diff()
-    dt = dt.replace(0, np.nan)
+    dt = t.diff().replace(0, np.nan)
 
     for j in joints:
         for axis in ("x", "y", "z"):
@@ -158,17 +124,13 @@ def add_velocity(frames: pd.DataFrame, joints: tuple[str, ...] = ("left_wrist", 
                 continue
             if not np.issubdtype(out[col].dtype, np.number):
                 continue
-
             out[f"{col}_vel"] = (out[col].diff() / dt).fillna(0.0)
 
     return out
 
 
 def trim_to_gestures(frames: pd.DataFrame, margin_s: float = 0.5) -> pd.DataFrame:
-    """
-    Keep only a time range around gesture frames to reduce idle dominance.
-    If no gestures exist, return unchanged.
-    """
+    """Keep only a time range around gesture frames. If no gestures, return unchanged."""
     if "ground_truth" not in frames.columns:
         return frames
 
@@ -179,16 +141,11 @@ def trim_to_gestures(frames: pd.DataFrame, margin_s: float = 0.5) -> pd.DataFram
 
     t0 = frames.index[non_idle].min() - pd.to_timedelta(margin_s, unit="s")
     t1 = frames.index[non_idle].max() + pd.to_timedelta(margin_s, unit="s")
-
     t0 = max(t0, frames.index.min())
     t1 = min(t1, frames.index.max())
-
     return frames.loc[(frames.index >= t0) & (frames.index <= t1)]
 
 
-# -------------------------
-# Pipeline
-# -------------------------
 def preprocess_pipeline(
     frames: pd.DataFrame,
     target_fps: int = 30,
@@ -198,7 +155,7 @@ def preprocess_pipeline(
     trim_margin_s: float = 0.5,
 ) -> pd.DataFrame:
     """
-    Full preprocessing pipeline (whitelist-only):
+    Full preprocessing:
     1) normalize labels
     2) resample to fixed FPS
     3) mask low confidence + interpolate
@@ -207,9 +164,14 @@ def preprocess_pipeline(
     6) add velocity features
     7) optionally trim around gestures
     """
-    x = normalize_ground_truth(frames)
+    x = frames.copy()
+    if "ground_truth" in x.columns:
+        x["ground_truth"] = x["ground_truth"].astype(str).map(to_exam_label)
+
     x = resample_data(x, target_fps=target_fps)
-    x = normalize_ground_truth(x)  # resampling may ffill strings; keep consistent
+
+    if "ground_truth" in x.columns:
+        x["ground_truth"] = x["ground_truth"].astype(str).map(to_exam_label)
 
     x = mask_low_confidence(x, threshold=conf_threshold)
     x = smooth(x, window=smooth_window)

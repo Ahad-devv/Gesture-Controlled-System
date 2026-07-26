@@ -1,0 +1,12 @@
+{
+  "model_name": "gesture_adam_pca128",
+  "columns": [
+    "train_loss",
+    "val_loss",
+    "train_accuracy",
+    "val_accuracy",
+    "train_f1",
+    "val_f1",
+    "epoch"
+  ]
+}

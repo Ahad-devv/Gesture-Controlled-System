@@ -1,0 +1,5 @@
+CONF_THRESH = 0.45
+STABLE_COUNT = 3
+COOLDOWN_FRAMES = 37  # ~1.23s at 30 FPS
+avg_video_score = 93.167
+marks = 17.4/21

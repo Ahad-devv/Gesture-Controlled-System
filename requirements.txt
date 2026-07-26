@@ -3,7 +3,9 @@ numpy
 mediapipe
 pandas
 pyyaml
-sanic
 matplotlib
 jupyter
+fastapi
+uvicorn
+pydantic
 mlfw @ git+https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework.git

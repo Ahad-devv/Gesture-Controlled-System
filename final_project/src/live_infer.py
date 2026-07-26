@@ -1,91 +1,83 @@
+"""
+Live webcam inference for M3 slideshow control.
+
+MediaPipe -> preprocess -> MLP -> debounce -> POST /event to slideshow server.
+Run via: python slideshow/control_slideshow.py
+"""
 from __future__ import annotations
 
+import json
 import os
-import time
 import pathlib
+import time
+import urllib.error
+import urllib.request
 from collections import deque
 
 import cv2
+import mediapipe as mp
 import numpy as np
 import pandas as pd
-# from mediapipe.python.solutions import pose as mp_pose
-import mediapipe as mp
-mp_pose = mp.solutions.pose
+from mlfw.model import MLPAdapter as MLP
 
 from final_project.process_videos.helpers.data_to_csv import CSVDataWriter
-from final_project.src.preprocess import preprocess_pipeline
+from final_project.src.feature_bundle import apply_feature_bundle, load_norm_bundle
 from final_project.src.feature_selection import build_compact_features
-from final_project.src.windowing import build_dataset, LABELS
-from final_project.src.label_mapping import to_slideshow_command
-from final_project.src.model_mlp import MLP
+from final_project.src.label_mapping import MODEL_LABELS, to_slideshow_command, is_gesture_label
+from final_project.src.preprocess import preprocess_pipeline
+from final_project.src.windowing import build_dataset
 
-import json
-import urllib.request
-import urllib.error
+mp_pose = mp.solutions.pose
 
 SLIDESHOW_EVENT_URL = "http://127.0.0.1:8800/event"
-
-# optional: reduce some backend log spam
 os.environ["TF_CPP_MIN_LOG_LEVEL"] = "2"
 
-# -------------------------
-# Live settings
-# -------------------------
 FPS = 30
 WIN_S = 0.8
 HOP_S = 0.1
 
 CONF_THRESH = 0.65
+CONF_THRESH_RT = 0.50
+CONF_THRESH_PIN = 0.55
 STABLE_COUNT = 3
 COOLDOWN_S = 1.0
 
 SHOW_VIDEO = True
 DRAW_LANDMARKS = True
-FLIP_IMAGE = False   # set based on your webcam mirroring
-
-# keep a bit more than one window
+FLIP_IMAGE = True
 BUFFER_SECONDS = 1.5
 
-
-def load_model_and_norm(base: pathlib.Path):
-    model_path = base / "models" / "mlp_gesture.npz"
-    norm_path = base / "models" / "mlp_norm.npz"
-
-    model = MLP.load(str(model_path))
-
-    norm = np.load(norm_path, allow_pickle=True)
-    mean = norm["mean"]
-    std = norm["std"]
-    feature_cols = list(norm["feature_cols"])
-
-    return model, mean, std, feature_cols
+# Short names on the webcam overlay (one word only)
+DISPLAY_NAMES = {
+    "idle": "Idle",
+    "Rt": "Rotate",
+    "SLt": "Left",
+    "SRt": "Right",
+    "pin": "Pinch",
+}
+DISPLAY_HOLD_S = 1.2  # keep gesture name on screen after slideshow action
 
 
-def build_live_dataframe(frame_list, timestamps, column_names) -> pd.DataFrame:
-    df = pd.DataFrame(frame_list, columns=column_names, index=timestamps)
-    df.index = pd.to_timedelta(df.index, unit="ms")
-    df.index.name = "time"
+def draw_gesture_overlay(image: np.ndarray, label: str) -> None:
+    """Show which gesture was used — one simple label."""
+    h, w = image.shape[:2]
+    text = DISPLAY_NAMES.get(label, "Idle")
+    color = (0, 255, 0) if label != "idle" else (200, 200, 200)
 
-    # required by your pipeline
-    df["ground_truth"] = "idle"
-    return df
+    overlay = image.copy()
+    cv2.rectangle(overlay, (0, 0), (w, 48), (0, 0, 0), -1)
+    cv2.addWeighted(overlay, 0.5, image, 0.5, 0, image)
+    cv2.putText(
+        image,
+        text,
+        (12, 34),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        1.0,
+        color,
+        2,
+        cv2.LINE_AA,
+    )
 
-
-def trim_buffer(df: pd.DataFrame, seconds: float) -> pd.DataFrame:
-    if len(df) == 0:
-        return df
-    tmax = df.index.max()
-    tmin = tmax - pd.to_timedelta(seconds, unit="s")
-    return df[df.index >= tmin]
-
-
-def decide_gesture_from_predictions(pred_idx: np.ndarray, probs: np.ndarray) -> tuple[str, float]:
-    """
-    Use latest window prediction.
-    """
-    idx = int(pred_idx[-1])
-    conf = float(probs[-1, idx])
-    return LABELS[idx], conf
 
 def send_slideshow_command(cmd: str) -> None:
     payload = json.dumps({"command": cmd}).encode("utf-8")
@@ -102,24 +94,81 @@ def send_slideshow_command(cmd: str) -> None:
     except urllib.error.URLError as e:
         print(f"[slideshow] send failed: {e}")
 
+
+def load_model(models_dir: pathlib.Path):
+    for prefix in ("mlp_m6", "mlp"):
+        model_path = models_dir / f"{prefix}_gesture.npz"
+        norm_path = models_dir / f"{prefix}_norm.npz"
+        if model_path.exists() and norm_path.exists():
+            return MLP.load(str(model_path)), load_norm_bundle(norm_path), prefix
+    return None, None, None
+
+
+def predict_window(dfp: pd.DataFrame, model, bundle):
+    """Predict one window. Skips features the current dataframe does not have."""
+    feat_cols = [c for c in bundle["feature_cols"] if c in dfp.columns]
+    if len(feat_cols) < 10:
+        return "idle", 0.0
+
+    if len(feat_cols) != len(bundle["feature_cols"]):
+        missing = set(bundle["feature_cols"]) - set(feat_cols)
+        raise RuntimeError(
+            f"Model feature mismatch (missing {sorted(missing)[:5]}...). Retrain mlp_m6."
+        )
+
+    X, _, _ = build_dataset(
+        [dfp],
+        fps=FPS,
+        win_s=WIN_S,
+        hop_s=HOP_S,
+        majority=0.6,
+        feature_cols=feat_cols,
+        causal=bundle.get("causal", False),
+        win_frames=bundle.get("win_frames", 4),
+    )
+    if len(X) == 0:
+        return "idle", 0.0
+
+    x = apply_feature_bundle(X[-1:], bundle)
+    pred_idx, probs = model.predict(x)
+    idx = int(pred_idx[-1])
+    if idx >= len(MODEL_LABELS):
+        return "idle", 0.0
+    return MODEL_LABELS[idx], float(probs[-1, idx])
+
+
+def conf_needed(label: str) -> float:
+    if label == "Rt":
+        return CONF_THRESH_RT
+    if label == "pin":
+        return CONF_THRESH_PIN
+    return CONF_THRESH
+
+
 def main():
     base = pathlib.Path(__file__).resolve().parents[1]
     yaml_path = base / "process_videos" / "keypoint_mapping.yml"
+    models_dir = base / "models"
 
-    model, mean, std, feat_cols = load_model_and_norm(base)
+    model, bundle, prefix = load_model(models_dir)
+    if model is None:
+        raise FileNotFoundError("No model found (expected mlp_m6_* or mlp_* in final_project/models/)")
+
+    print(f"Using model: {prefix}  (gestures: Rt, SLt, SRt, pin, idle)")
 
     cap = cv2.VideoCapture(0)
     if not cap.isOpened():
         raise RuntimeError("Could not open webcam.")
 
     writer = CSVDataWriter(path=str(yaml_path))
-
     recent_labels = deque(maxlen=STABLE_COUNT)
     last_predict_time = 0.0
     last_trigger_time = 0.0
+    shown_label = "idle"
+    shown_until = 0.0
 
     print("Live gesture recognition started.")
-    print("Press ESC to quit.\n")
+    print("Rt tip: right arm, large clockwise circle. pin: thumb+index together. Press ESC to quit.\n")
 
     with mp_pose.Pose(min_detection_confidence=0.5, min_tracking_confidence=0.5) as pose:
         while cap.isOpened():
@@ -134,89 +183,67 @@ def main():
             rgb.flags.writeable = False
             results = pose.process(rgb)
 
-            # draw preview
+            if results.pose_landmarks is not None:
+                writer.read_data(results.pose_landmarks, cap.get(cv2.CAP_PROP_POS_MSEC))
+
+            now = time.time()
+            if now >= shown_until:
+                shown_label = "idle"
+
+            if (
+                now - last_predict_time >= HOP_S
+                and len(writer.frame_list) >= int(FPS * WIN_S)
+            ):
+                last_predict_time = now
+                try:
+                    df = writer.get_frames()
+                    df.index = pd.to_timedelta(df.index, unit="ms")
+                    df.index.name = "time"
+                    df["ground_truth"] = "idle"
+                    tmax = df.index.max()
+                    df = df[df.index >= tmax - pd.to_timedelta(BUFFER_SECONDS, unit="s")]
+
+                    dfp = preprocess_pipeline(df, target_fps=FPS, do_trim=False)
+                    dfp = build_compact_features(dfp)
+
+                    pred_label, pred_conf = predict_window(dfp, model, bundle)
+                    print(f"pred={pred_label:>12s}  conf={pred_conf:.3f}")
+
+                    recent_labels.append(pred_label)
+                    stable = (
+                        len(recent_labels) == STABLE_COUNT
+                        and all(lbl == pred_label for lbl in recent_labels)
+                    )
+
+                    if (
+                        is_gesture_label(pred_label)
+                        and pred_conf >= conf_needed(pred_label)
+                        and stable
+                        and (now - last_trigger_time) >= COOLDOWN_S
+                    ):
+                        print(f"\nTRIGGER >>> {pred_label}\n")
+                        send_slideshow_command(to_slideshow_command(pred_label))
+                        last_trigger_time = now
+                        shown_label = pred_label
+                        shown_until = now + DISPLAY_HOLD_S
+
+                except Exception as e:
+                    print("prediction error:", e)
+
             if SHOW_VIDEO:
                 display_img = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
                 if DRAW_LANDMARKS and results.pose_landmarks is not None:
-                    import mediapipe as mp
-                    mp_drawing = mp.solutions.drawing_utils
-                    mp_drawing_styles = mp.solutions.drawing_styles
-                    mp_drawing.draw_landmarks(
+                    mp.solutions.drawing_utils.draw_landmarks(
                         display_img,
                         results.pose_landmarks,
                         mp_pose.POSE_CONNECTIONS,
-                        landmark_drawing_spec=mp_drawing_styles.get_default_pose_landmarks_style(),
+                        landmark_drawing_spec=mp.solutions.drawing_styles.get_default_pose_landmarks_style(),
                     )
+                draw_gesture_overlay(display_img, shown_label)
                 cv2.imshow("Live Gesture Recognition", display_img)
 
-            # ESC quits
             if cv2.waitKey(1) & 0xFF == 27:
                 break
-
-            # collect landmarks
-            if results.pose_landmarks is not None:
-                timestamp_ms = cap.get(cv2.CAP_PROP_POS_MSEC)
-                writer.read_data(results.pose_landmarks, timestamp_ms)
-
-            now = time.time()
-            if now - last_predict_time < HOP_S:
-                continue
-            last_predict_time = now
-
-            # need enough recent frames
-            min_frames = int(FPS * WIN_S)
-            if len(writer.frame_list) < min_frames:
-                continue
-
-            try:
-                # build dataframe from recent buffer
-                df = build_live_dataframe(writer.frame_list, writer.timestamps, writer.column_names)
-                df = trim_buffer(df, BUFFER_SECONDS)
-
-                # pipeline must match training
-                dfp = preprocess_pipeline(df, target_fps=FPS, do_trim=False)
-                dfp = build_compact_features(dfp)
-
-                X, _, _ = build_dataset(
-                    [dfp],
-                    fps=FPS,
-                    win_s=WIN_S,
-                    hop_s=HOP_S,
-                    majority=0.6,
-                    feature_cols=feat_cols,
-                )
-
-                if len(X) == 0:
-                    continue
-
-                # take latest window only
-                x = X[-1:]
-                x = (x - mean) / std
-
-                pred_idx, probs = model.predict(x)
-                pred_label, pred_conf = decide_gesture_from_predictions(pred_idx, probs)
-
-                print(f"pred={pred_label:>12s}  conf={pred_conf:.3f}")
-
-                recent_labels.append(pred_label)
-
-                stable = (
-                    len(recent_labels) == STABLE_COUNT
-                    and all(lbl == pred_label for lbl in recent_labels)
-                )
-
-                if (
-                    pred_label != "idle"
-                    and pred_conf >= CONF_THRESH
-                    and stable
-                    and (now - last_trigger_time) >= COOLDOWN_S
-                ):
-                    print(f"\nTRIGGER >>> {pred_label}\n")
-                    send_slideshow_command(to_slideshow_command(pred_label))
-                    last_trigger_time = now
-
-            except Exception as e:
-                print("prediction error:", e)
 
     cap.release()
     cv2.destroyAllWindows()

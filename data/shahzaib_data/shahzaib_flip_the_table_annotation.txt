@@ -1,0 +1,5 @@
+flip_the_table		00:00:00.700	0.7	00:00:01.710	1.71	00:00:01.010	1.01	flip_the_table
+flip_the_table		00:00:02.690	2.69	00:00:03.700	3.7	00:00:01.010	1.01	flip_the_table
+flip_the_table		00:00:04.700	4.7	00:00:05.650	5.65	00:00:00.950	0.95	flip_the_table
+flip_the_table		00:00:06.690	6.69	00:00:07.861	7.861	00:00:01.171	1.171	flip_the_table
+flip_the_table		00:00:08.860	8.86	00:00:09.841	9.841	00:00:00.981	0.981	flip_the_table
