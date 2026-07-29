@@ -1,11 +1,12 @@
-opencv-python
-numpy
-mediapipe
-pandas
-pyyaml
-matplotlib
-jupyter
-fastapi
-uvicorn
-pydantic
-mlfw @ git+https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework.git
+opencv-python==4.13.0.92
+numpy==2.4.3
+mediapipe==0.10.14
+pandas==3.0.1
+PyYAML==6.0.3
+matplotlib==3.10.8
+jupyter==1.1.1
+fastapi==0.135.1
+uvicorn==0.41.0
+pydantic==2.12.5
+protobuf==4.25.8
+mlfw @ git+https://github.com/Ahad-devv/mlfw_numpy.git
