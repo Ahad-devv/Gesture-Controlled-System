@@ -1,11 +1,11 @@
 # Team 36 — Gesture-Controlled Slideshow
 
-Real-time gesture recognition with **MediaPipe Pose** + a NumPy MLP from our custom framework [`mlfw`](https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework), used to control a Reveal.js slideshow.
+Real-time gesture recognition with **MediaPipe Pose** + a NumPy MLP from our custom framework [`mlfw`](https://github.com/Ahad-devv/mlfw_numpy.git), used to control a Reveal.js slideshow.
 
 | Repo | Role |
 |------|------|
 | **This repo** (`final_submission_team_36`) | Camera, MediaPipe, features, training, live demo, M6 evaluation |
-| **[`mlfw`](https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework)** | NumPy MLP, optimizers, PCA, metrics, training plots (O1–O3) |
+| **[`mlfw`](https://github.com/Ahad-devv/mlfw_numpy.git)** | NumPy MLP, optimizers, PCA, metrics, training plots (O1–O3) |
 
 ---
 
@@ -183,7 +183,7 @@ python -m final_project.src.infer
 There is **no copy** of the framework source in this repository. It is installed via `requirements.txt` from:
 
 ```
-git+https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework.git
+git+https://github.com/Ahad-devv/mlfw_numpy.git
 ```
 
 | Exam task | What we use | Where |
@@ -209,7 +209,7 @@ Both model files are required at inference:
 | `mlp_m6_gesture.npz` | MLP weights |
 | `mlp_m6_norm.npz` | Feature columns, mean/std, PCA matrices |
 
-See the [framework README](https://gitlab2.informatik.uni-wuerzburg.de/hci/teaching/courses/machine-learning/student-submissions/ws25/Team-36/final_submission_team_36_ml_framework) for API details and demos.
+See the [framework README](https://github.com/Ahad-devv/mlfw_numpy.git) for API details and demos.
 
 ---
 
